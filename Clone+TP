@@ -1,0 +1,130 @@
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local ContentProvider = game:GetService("ContentProvider")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- ==========================================
+-- CONFIGURACIÓN
+-- ==========================================
+local DESTINO = Vector3.new(-487.08, 4.72, -1651.24) 
+local SCRIPT_URL = "https://raw.githubusercontent.com/SpiriiDeveloper/tete/refs/heads/main/tete"
+local TIEMPO_VIAJE = 3 
+local DURACION_NOTIFICACION = 6 
+
+-- ==========================================
+-- FUNCIÓN DE LA NOTIFICACIÓN
+-- ==========================================
+local function mostrarUI()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "NotifSistema"
+    screenGui.ResetOnSpawn = false
+    screenGui.IgnoreGuiInset = true
+    screenGui.Parent = player:WaitForChild("PlayerGui")
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Size = UDim2.new(0, 420, 0, 75)
+    mainFrame.Position = UDim2.new(0.5, -210, -0.2, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Parent = screenGui
+
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(250, 124, 141)
+    stroke.Thickness = 1.5
+    stroke.Parent = mainFrame
+
+    -- Icono Avatar
+    local iconBg = Instance.new("Frame")
+    iconBg.Size = UDim2.new(0, 50, 0, 50)
+    iconBg.Position = UDim2.new(0, 15, 0.5, -30)
+    iconBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    iconBg.Parent = mainFrame
+    Instance.new("UICorner", iconBg).CornerRadius = UDim.new(0, 8)
+
+    local userImage = Instance.new("ImageLabel")
+    userImage.Size = UDim2.new(0, 40, 0, 40)
+    userImage.Position = UDim2.new(0.5, -20, 0.5, -20)
+    userImage.BackgroundTransparency = 1
+    userImage.Image = Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+    userImage.Parent = iconBg
+
+    -- Texto
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0, 320, 0, 40)
+    label.Position = UDim2.new(0, 75, 0.5, -25)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextSize = 15
+    label.Font = Enum.Font.GothamBold
+    label.Text = "Perfecto " .. player.DisplayName .. ", has llegado a su destino"
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = mainFrame
+
+    -- Barra de Progreso
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, -30, 0, 4)
+    barBg.Position = UDim2.new(0, 15, 1, -12)
+    barBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = mainFrame
+
+    local progressBar = Instance.new("Frame")
+    progressBar.Size = UDim2.new(1, 0, 1, 0)
+    progressBar.BackgroundColor3 = Color3.fromRGB(250, 124, 141)
+    progressBar.BorderSizePixel = 0
+    progressBar.Parent = barBg
+
+    -- ANIMACIONES (TweenService para mayor estabilidad)
+    local tweenIn = TweenService:Create(mainFrame, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0.5, -210, 0.05, 0)})
+    local tweenBar = TweenService:Create(progressBar, TweenInfo.new(DURACION_NOTIFICACION, Enum.EasingStyle.Linear), {Size = UDim2.new(0, 0, 1, 0)})
+    
+    tweenIn:Play()
+    tweenIn.Completed:Connect(function()
+        tweenBar:Play()
+    end)
+
+    task.delay(DURACION_NOTIFICACION + 1, function()
+        local tweenOut = TweenService:Create(mainFrame, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0.5, -210, -0.2, 0)})
+        tweenOut:Play()
+        tweenOut.Completed:Connect(function() screenGui:Destroy() end)
+    end)
+end
+
+-- ==========================================
+-- FLUJO PRINCIPAL SEPARADO
+-- ==========================================
+local function iniciar()
+    -- 1. Viaje
+    local viaje = TweenService:Create(rootPart, TweenInfo.new(TIEMPO_VIAJE, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {CFrame = CFrame.new(DESTINO)})
+    rootPart.Anchored = true
+    viaje:Play()
+    
+    viaje.Completed:Connect(function()
+        rootPart.Anchored = false
+        
+        -- 2. Lanzar UI
+        mostrarUI()
+        
+        -- 3. Lanzar Script Externo en un hilo que NO puede bloquear la UI
+        task.defer(function()
+            local success, content = pcall(function() return game:HttpGet(SCRIPT_URL) end)
+            if success then
+                local func, err = loadstring(content)
+                if func then
+                    task.spawn(func) -- Ejecuta el script en su propio proceso paralelo
+                else
+                    warn("Error en el código del script: " .. tostring(err))
+                end
+            else
+                warn("No se pudo descargar el script de GitHub.")
+            end
+        end)
+    end)
+end
+
+task.wait(1)
+iniciar()
